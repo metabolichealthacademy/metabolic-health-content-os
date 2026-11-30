@@ -1,9 +1,9 @@
 """Build a deterministic, offline preview of a planned release."""
 
-from dataclasses import dataclass
-from hashlib import sha256
 import json
 import re
+from dataclasses import dataclass
+from hashlib import sha256
 
 
 @dataclass(frozen=True)
