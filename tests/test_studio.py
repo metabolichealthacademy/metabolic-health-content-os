@@ -7,6 +7,7 @@ from content_os.studio import (
     check_review,
     fingerprint,
     production_brief,
+    queue_production_brief,
 )
 
 
@@ -49,5 +50,29 @@ def test_review_binding():
         check_review("script", {"script": "changed"}, receipt)
     with pytest.raises(ValueError):
         check_review("unknown", snapshot, receipt)
+    with pytest.raises(PermissionError):
+        assert_release_disabled()
+
+
+@pytest.mark.parametrize("edit", ["written_disclaimer", "source_ids"])
+def test_production_handoff_requires_review_after_brief_edit(edit):
+    brain = SharedBrain()
+    brief = production_brief("MASLD", ["short"], ["source-1"], dustin=True)
+    original = ReviewReceipt("script", fingerprint(brief), "test-human-reviewer")
+    queue_production_brief(brain, brief, original)
+
+    if edit == "source_ids":
+        brief["source_ids"].append("source-2")
+    else:
+        brief["written_disclaimer"] += " Discuss questions with your clinician."
+
+    with pytest.raises(PermissionError):
+        queue_production_brief(brain, brief, original)
+    assert brain.lookup("production", "producer", brief) is None
+
+    revised = ReviewReceipt("script", fingerprint(brief), "test-human-reviewer")
+    handoff = queue_production_brief(brain, brief, revised)
+    assert brain.lookup("production", "producer", brief) == handoff
+    assert handoff.input_hash == revised.snapshot_hash
     with pytest.raises(PermissionError):
         assert_release_disabled()
