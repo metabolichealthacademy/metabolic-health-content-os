@@ -95,3 +95,11 @@ def check_review(
 def assert_release_disabled() -> None:
     """No export or publishing adapter is available in this foundation."""
     raise PermissionError("External release disabled pending authenticated integration")
+
+
+def queue_production_brief(
+    brain: SharedBrain, brief: dict, receipt: ReviewReceipt | None
+) -> Handoff:
+    """Record an offline production handoff only after review of this entire brief."""
+    check_review("script", brief, receipt)
+    return brain.complete("production", "producer", brief, "queued")
