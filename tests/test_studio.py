@@ -76,3 +76,17 @@ def test_production_handoff_requires_review_after_brief_edit(edit):
     assert handoff.input_hash == revised.snapshot_hash
     with pytest.raises(PermissionError):
         assert_release_disabled()
+
+
+def test_general_handoff_cannot_queue_production():
+    brain = SharedBrain()
+    brief = production_brief("MASLD", ["short"], ["source-1"], dustin=True)
+    with pytest.raises(PermissionError):
+        brain.complete("production", "producer", brief, "queued")
+    assert brain.lookup("production", "producer", brief) is None
+
+
+@pytest.mark.parametrize("refs", [[""], ["  "], ["source-1", "\t"]])
+def test_brief_rejects_blank_evidence_ids(refs):
+    with pytest.raises(ValueError):
+        production_brief("MASLD", ["short"], refs, dustin=True)
