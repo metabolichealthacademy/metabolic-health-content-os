@@ -39,7 +39,12 @@ class SharedBrain:
         self._results: dict[tuple[str, str, str], Handoff] = {}
 
     def complete(self, task: str, owner: str, inputs: object, result: str) -> Handoff:
-        key = (task, owner, fingerprint(inputs))
+        if task == "production":
+            raise PermissionError("Use the reviewed production queue")
+        return self._record(task, owner, fingerprint(inputs), result)
+
+    def _record(self, task: str, owner: str, input_hash: str, result: str) -> Handoff:
+        key = (task, owner, input_hash)
         entry = Handoff(task, owner, key[2], result)
         if key in self._results and self._results[key] != entry:
             raise ValueError("Conflicting handoff; use a new input revision")
@@ -56,6 +61,8 @@ def production_brief(
     """Create a draft brief, not a medically verified script."""
     if not topic.strip() or not formats or not source_ids:
         raise ValueError("Topic, formats and evidence references required")
+    if any(not isinstance(ref, str) or not ref.strip() for ref in source_ids):
+        raise ValueError("Evidence references must be nonblank strings")
     return {
         "topic": topic,
         "formats": sorted(set(formats)),
@@ -102,4 +109,4 @@ def queue_production_brief(
 ) -> Handoff:
     """Record an offline production handoff only after review of this entire brief."""
     check_review("script", brief, receipt)
-    return brain.complete("production", "producer", brief, "queued")
+    return brain._record("production", "producer", receipt.snapshot_hash, "queued")
