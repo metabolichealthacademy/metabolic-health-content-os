@@ -39,11 +39,15 @@ class SharedBrain:
         self._results: dict[tuple[str, str, str], Handoff] = {}
 
     def complete(self, task: str, owner: str, inputs: object, result: str) -> Handoff:
-        if task == "production":
-            raise PermissionError("Use the reviewed production queue")
+        if task not in {"research", "evidence", "content", "visual", "safety"}:
+            raise PermissionError("Only draft-stage handoffs are supported")
+        if not owner.strip():
+            raise ValueError("Owner required")
         return self._record(task, owner, fingerprint(inputs), result)
 
     def _record(self, task: str, owner: str, input_hash: str, result: str) -> Handoff:
+        if task not in {"research", "evidence", "content", "visual", "safety"}:
+            raise PermissionError("Only draft-stage handoffs are supported")
         key = (task, owner, input_hash)
         entry = Handoff(task, owner, key[2], result)
         if key in self._results and self._results[key] != entry:
@@ -59,12 +63,15 @@ def production_brief(
     topic: str, formats: list[str], source_ids: list[str], *, dustin: bool
 ) -> dict:
     """Create a draft brief, not a medically verified script."""
-    if not topic.strip() or not formats or not source_ids:
+    if not isinstance(topic, str) or not topic.strip() or not formats or not source_ids:
         raise ValueError("Topic, formats and evidence references required")
+    if any(not isinstance(fmt, str) or not fmt.strip() for fmt in formats):
+        raise ValueError("Formats must be nonblank strings")
     if any(not isinstance(ref, str) or not ref.strip() for ref in source_ids):
         raise ValueError("Evidence references must be nonblank strings")
     return {
         "topic": topic,
+        "dustin": dustin,
         "formats": sorted(set(formats)),
         "source_ids": sorted(set(source_ids)),
         "spoken_disclaimer": SPOKEN if dustin else "",
@@ -104,9 +111,48 @@ def assert_release_disabled() -> None:
     raise PermissionError("External release disabled pending authenticated integration")
 
 
+def validate_reviewable_brief(brief: dict) -> None:
+    """Structural validation only; evidence and clinical review are separate."""
+    for field in ("topic", "script", "storyboard", "asset_licenses", "safety_review"):
+        value = brief.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Missing or invalid {field}")
+    for field in ("formats", "source_ids"):
+        values = brief.get(field)
+        if not isinstance(values, list) or not values or any(
+            not isinstance(value, str) or not value.strip() for value in values
+        ):
+            raise ValueError(f"Missing or invalid {field}")
+    written = brief.get("written_disclaimer")
+    if not isinstance(written, str) or WRITTEN not in written:
+        raise ValueError("Required written disclaimer missing")
+    if type(brief.get("dustin")) is not bool:
+        raise ValueError("Presenter flag required")
+    spoken = brief.get("spoken_disclaimer")
+    if brief["dustin"] and (not isinstance(spoken, str) or SPOKEN not in spoken):
+        raise ValueError("Required spoken disclaimer missing")
+    claims = brief.get("claim_map")
+    if not isinstance(claims, dict) or not claims:
+        raise ValueError("Claim map required")
+    for claim, refs in claims.items():
+        if (
+            not isinstance(claim, str)
+            or not claim.strip()
+            or not isinstance(refs, list)
+            or not refs
+            or any(not isinstance(ref, str) or ref not in brief["source_ids"] for ref in refs)
+        ):
+            raise ValueError("Every mapped claim needs a listed source")
+
+
+def check_brief_review(brief: dict, receipt: ReviewReceipt | None) -> None:
+    """Check completeness and exact revision, without granting authorization."""
+    validate_reviewable_brief(brief)
+    check_review("script", brief, receipt)
+
+
 def queue_production_brief(
     brain: SharedBrain, brief: dict, receipt: ReviewReceipt | None
 ) -> Handoff:
-    """Record an offline production handoff only after review of this entire brief."""
-    check_review("script", brief, receipt)
-    return brain._record("production", "producer", receipt.snapshot_hash, "queued")
+    """Fail closed: this offline module cannot authenticate a reviewer."""
+    raise PermissionError("Production disabled pending authenticated approval integration")
