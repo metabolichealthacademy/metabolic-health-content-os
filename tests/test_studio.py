@@ -4,10 +4,12 @@ from content_os.studio import (
     ReviewReceipt,
     SharedBrain,
     assert_release_disabled,
+    check_brief_review,
     check_review,
     fingerprint,
     production_brief,
     queue_production_brief,
+    validate_reviewable_brief,
 )
 
 
@@ -54,28 +56,66 @@ def test_review_binding():
         assert_release_disabled()
 
 
-@pytest.mark.parametrize("edit", ["written_disclaimer", "source_ids"])
+def complete_brief():
+    brief = production_brief("MASLD", ["short"], ["source-1"], dustin=True)
+    brief.update(
+        script="Synthetic educational script",
+        storyboard="Synthetic storyboard",
+        asset_licenses="Synthetic license record",
+        safety_review="Synthetic review record",
+        claim_map={"Synthetic claim": ["source-1"]},
+    )
+    return brief
+
+
+@pytest.mark.parametrize("edit", ["written_disclaimer", "source_ids", "script"])
 def test_production_handoff_requires_review_after_brief_edit(edit):
     brain = SharedBrain()
-    brief = production_brief("MASLD", ["short"], ["source-1"], dustin=True)
+    brief = complete_brief()
     original = ReviewReceipt("script", fingerprint(brief), "test-human-reviewer")
-    queue_production_brief(brain, brief, original)
+    check_brief_review(brief, original)
 
     if edit == "source_ids":
         brief["source_ids"].append("source-2")
     else:
-        brief["written_disclaimer"] += " Discuss questions with your clinician."
+        brief[edit] += " Revised."
 
     with pytest.raises(PermissionError):
-        queue_production_brief(brain, brief, original)
+        check_brief_review(brief, original)
+    revised = ReviewReceipt("script", fingerprint(brief), "test-human-reviewer")
+    check_brief_review(brief, revised)
+    for receipt in (None, original, revised):
+        with pytest.raises(PermissionError):
+            queue_production_brief(brain, brief, receipt)
     assert brain.lookup("production", "producer", brief) is None
 
-    revised = ReviewReceipt("script", fingerprint(brief), "test-human-reviewer")
-    handoff = queue_production_brief(brain, brief, revised)
-    assert brain.lookup("production", "producer", brief) == handoff
-    assert handoff.input_hash == revised.snapshot_hash
+
+@pytest.mark.parametrize("field", [
+    "topic", "formats", "source_ids", "script", "storyboard",
+    "asset_licenses", "safety_review", "claim_map", "written_disclaimer",
+    "spoken_disclaimer", "dustin",
+])
+def test_incomplete_brief_rejected(field):
+    brief = complete_brief()
+    del brief[field]
+    with pytest.raises(ValueError):
+        validate_reviewable_brief(brief)
+
+
+def test_unlisted_claim_source_rejected():
+    brief = complete_brief()
+    brief["claim_map"] = {"Synthetic claim": ["unlisted"]}
+    with pytest.raises(ValueError):
+        validate_reviewable_brief(brief)
+
+
+@pytest.mark.parametrize("task", ["production", "export", "publish", "unknown"])
+def test_direct_record_cannot_bypass_release_lock(task):
+    brain = SharedBrain()
     with pytest.raises(PermissionError):
-        assert_release_disabled()
+        brain._record(task, "agent", fingerprint({}), "queued")
+    with pytest.raises(PermissionError):
+        brain.complete(task, "agent", {}, "queued")
 
 
 def test_general_handoff_cannot_queue_production():
