@@ -119,3 +119,52 @@ def test_authenticated_api(setup_center):
     ).status_code == 200
     assert client.post(f"{base}/preview", json=preview, headers=headers).status_code == 403
     assert client.post(f"{base}/publish", json=preview, headers=headers).status_code == 404
+
+
+def test_removed_reviewer_blocks_dependent_preview(setup_center, monkeypatch):
+    engine, brief, package = setup_center
+    center = ApprovalCenter(engine)
+    script = center.approve_script(TOKEN, "rev1", brief)
+    export = center.approve_package(OTHER, "rev1", brief, package, script)
+    monkeypatch.setenv("MHA_REVIEWER_DIGESTS", json.dumps({
+        "other": sha256(OTHER.encode()).hexdigest(),
+    }))
+    with pytest.raises(PermissionError):
+        center.preview(OTHER, "rev1", brief, package, export)
+
+
+def test_invalid_allowlist_fails_closed(setup_center, monkeypatch):
+    digest = sha256(TOKEN.encode()).hexdigest()
+    for entries in (
+        {"reviewer": digest, "other": digest},
+        {"reviewer": digest, "other": "é" * 64},
+        {"reviewer": digest, " bad ": "b" * 64},
+    ):
+        monkeypatch.setenv("MHA_REVIEWER_DIGESTS", json.dumps(entries))
+        with pytest.raises(PermissionError):
+            authenticate(TOKEN)
+
+
+def test_concurrent_revocation(setup_center):
+    from concurrent.futures import ThreadPoolExecutor
+
+    engine, brief, package = setup_center
+    center = ApprovalCenter(engine)
+    script = center.approve_script(TOKEN, "rev1", brief)
+    export = center.approve_package(OTHER, "rev1", brief, package, script)
+
+    def revoke():
+        try:
+            center.revoke(TOKEN, script, "withdrawn")
+            return True
+        except PermissionError:
+            return False
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = [executor.submit(revoke) for _ in range(2)]
+        assert sorted(item.result() for item in results) == [False, True]
+    with pytest.raises(PermissionError):
+        center.preview(OTHER, "rev1", brief, package, export)
+    history = center.history(OTHER, "rev1")
+    assert len(history) == 2
+    assert sum(row["revocation"] is not None for row in history) == 1
