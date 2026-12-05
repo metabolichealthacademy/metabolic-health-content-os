@@ -12,7 +12,13 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
-from content_os.persistence.tables import SocialApprovalRow, SocialRevocationRow, utc_now
+from content_os.persistence.tables import (
+    SocialApprovalRow,
+    SocialReviewerRetirementRow,
+    SocialRevisionRow,
+    SocialRevocationRow,
+    utc_now,
+)
 from content_os.social.v2 import review_preview
 from content_os.studio import ReviewReceipt, fingerprint, validate_reviewable_brief
 
@@ -60,9 +66,92 @@ class ApprovalCenter:
 
     @staticmethod
     def _serialize(session: Session) -> None:
-        """Serialize approval decisions on SQLite; lock rows on PostgreSQL."""
+        """Serialize all lifecycle decisions across supported database sessions."""
         if session.get_bind().dialect.name == "sqlite":
             session.execute(sql_text("BEGIN IMMEDIATE"))
+        elif session.get_bind().dialect.name == "postgresql":
+            session.execute(sql_text("SELECT pg_advisory_xact_lock(721845032)"))
+        else:
+            raise PermissionError("Unsupported approval database")
+
+    @staticmethod
+    def _authorized(session: Session, token: str) -> str:
+        reviewer = authenticate(token)
+        if session.get(SocialReviewerRetirementRow, reviewer) is not None:
+            raise PermissionError("Reviewer permanently retired")
+        return reviewer
+
+    @staticmethod
+    def _current(
+        session: Session, revision: str, brief: dict, package: dict | None = None,
+    ) -> None:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", revision):
+            raise ValueError("Invalid revision identifier")
+        row = session.get(SocialRevisionRow, revision)
+        if row is None or row.brief_hash != fingerprint(brief):
+            raise PermissionError("Registered revision required")
+        latest = session.scalar(
+            select(SocialRevisionRow.revision)
+            .where(SocialRevisionRow.campaign == row.campaign)
+            .order_by(SocialRevisionRow.sequence.desc()).limit(1)
+        )
+        if latest != revision:
+            raise PermissionError("Revision superseded")
+        if package is not None and fingerprint(package) not in row.package_hashes:
+            raise PermissionError("Package not registered for this revision")
+
+    def register_revision(
+        self, campaign: str, revision: str, brief: dict, packages: list[dict],
+        *, expected_previous: str | None,
+    ) -> None:
+        """Trusted local operator operation; deliberately not exposed via HTTP."""
+        for value in (campaign, revision):
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", value):
+                raise ValueError("Invalid campaign or revision identifier")
+        validate_reviewable_brief(brief)
+        brief_hash = fingerprint(brief)
+        hashes = []
+        for package in packages:
+            digest = fingerprint(package)
+            review_preview(
+                package, brief, ReviewReceipt("script", brief_hash, "operator"),
+                ReviewReceipt("export", digest, "operator"),
+            )
+            hashes.append(digest)
+        if len(set(hashes)) != len(hashes):
+            raise ValueError("Duplicate package")
+        with Session(self.engine) as session, session.begin():
+            self._serialize(session)
+            previous = session.scalar(
+                select(SocialRevisionRow).where(SocialRevisionRow.campaign == campaign)
+                .order_by(SocialRevisionRow.sequence.desc()).limit(1)
+            )
+            if (previous.revision if previous else None) != expected_previous:
+                raise PermissionError("Current revision changed")
+            if session.get(SocialRevisionRow, revision) or session.scalar(
+                select(SocialApprovalRow.id).where(SocialApprovalRow.revision == revision)
+                .limit(1)
+            ):
+                raise PermissionError("Revision identifier already used")
+            session.add(SocialRevisionRow(
+                campaign=campaign, revision=revision,
+                sequence=previous.sequence + 1 if previous else 1,
+                brief_hash=brief_hash, package_hashes=hashes, created_at=utc_now(),
+            ))
+
+    def retire_reviewer(self, reviewer: str, reason: str) -> None:
+        """Trusted local operator operation; retirement cannot be reversed."""
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", reviewer):
+            raise ValueError("Invalid reviewer")
+        if not reason.strip() or len(reason) > 500:
+            raise ValueError("Retirement reason required")
+        with Session(self.engine) as session, session.begin():
+            self._serialize(session)
+            if session.get(SocialReviewerRetirementRow, reviewer) is not None:
+                raise PermissionError("Reviewer already retired")
+            session.add(SocialReviewerRetirementRow(
+                reviewer=reviewer, reason=reason, created_at=utc_now(),
+            ))
 
     @staticmethod
     def _active(
@@ -71,6 +160,7 @@ class ApprovalCenter:
         row = session.get(SocialApprovalRow, approval_id, with_for_update=True)
         if (
             row is None or row.reviewer not in reviewer_entries()
+            or session.get(SocialReviewerRetirementRow, row.reviewer) is not None
             or row.revision != revision or row.gate != gate
             or row.snapshot_hash != fingerprint(snapshot)
             or session.get(SocialRevocationRow, approval_id) is not None
@@ -98,18 +188,20 @@ class ApprovalCenter:
         return identifier
 
     def approve_script(self, token: str, revision: str, brief: dict) -> str:
-        reviewer = authenticate(token)
-        validate_reviewable_brief(brief)
         with Session(self.engine) as session, session.begin():
             self._serialize(session)
+            reviewer = self._authorized(session, token)
+            validate_reviewable_brief(brief)
+            self._current(session, revision, brief)
             return self._record(session, reviewer, revision, "script", brief)
 
     def approve_package(
         self, token: str, revision: str, brief: dict, package: dict, script_id: str,
     ) -> str:
-        reviewer = authenticate(token)
         with Session(self.engine) as session, session.begin():
             self._serialize(session)
+            reviewer = self._authorized(session, token)
+            self._current(session, revision, brief, package)
             script = self._active(session, script_id, revision, "script", brief)
             review_preview(
                 package, brief, self._receipt(script),
@@ -120,20 +212,21 @@ class ApprovalCenter:
     def preview(
         self, token: str, revision: str, brief: dict, package: dict, package_id: str,
     ) -> dict:
-        authenticate(token)
         with Session(self.engine) as session, session.begin():
             self._serialize(session)
+            self._authorized(session, token)
+            self._current(session, revision, brief, package)
             export = self._active(session, package_id, revision, "export", package)
             script = self._active(session, export.parent_id or "", revision, "script", brief)
             return review_preview(package, brief, self._receipt(script), self._receipt(export))
 
     def revoke(self, token: str, approval_id: str, reason: str) -> None:
-        reviewer = authenticate(token)
         if not reason.strip() or len(reason) > 500:
             raise ValueError("Revocation reason required")
         try:
             with Session(self.engine) as session, session.begin():
                 self._serialize(session)
+                reviewer = self._authorized(session, token)
                 row = session.get(SocialApprovalRow, approval_id, with_for_update=True)
                 if row is None or row.reviewer != reviewer:
                     raise PermissionError("Only original reviewer may revoke")
@@ -147,8 +240,9 @@ class ApprovalCenter:
             raise PermissionError("Concurrent revocation") from exc
 
     def history(self, token: str, revision: str) -> list[dict]:
-        authenticate(token)
-        with Session(self.engine) as session:
+        with Session(self.engine) as session, session.begin():
+            self._serialize(session)
+            self._authorized(session, token)
             rows = session.scalars(
                 select(SocialApprovalRow).where(SocialApprovalRow.revision == revision)
                 .order_by(SocialApprovalRow.created_at, SocialApprovalRow.id)

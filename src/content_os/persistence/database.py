@@ -17,6 +17,7 @@ def build_engine(database_url: str) -> Engine:
         def enable_sqlite_foreign_keys(dbapi_connection: object, _: object) -> None:
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA recursive_triggers=ON")
             cursor.close()
 
     return engine

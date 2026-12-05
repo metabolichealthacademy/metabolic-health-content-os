@@ -34,6 +34,9 @@ def setup_center(tmp_path, monkeypatch):
         "youtube", brief, (Asset("video", "a" * 64, "authorized"),),
         title="Title", caption="Caption", cta="Learn",
     )
+    ApprovalCenter(engine).register_revision(
+        "campaign", "rev1", brief, [package], expected_previous=None,
+    )
     yield engine, brief, package
     engine.dispose()
 
@@ -170,3 +173,60 @@ def test_concurrent_revocation(setup_center):
     history = center.history(OTHER, "rev1")
     assert len(history) == 2
     assert sum(row["revocation"] is not None for row in history) == 1
+
+
+def test_superseded_revision_cannot_be_replayed(setup_center):
+    engine, brief, package = setup_center
+    center = ApprovalCenter(engine)
+    script = center.approve_script(TOKEN, "rev1", brief)
+    export = center.approve_package(OTHER, "rev1", brief, package, script)
+    with pytest.raises(PermissionError):
+        center.approve_package(TOKEN, "rev1", brief, dict(package, caption="new"), script)
+    with pytest.raises(PermissionError):
+        center.register_revision("campaign", "rev2", brief, [package], expected_previous=None)
+    center.register_revision("campaign", "rev2", brief, [package], expected_previous="rev1")
+    with pytest.raises(PermissionError):
+        center.preview(TOKEN, "rev1", brief, package, export)
+    with pytest.raises(PermissionError):
+        center.approve_script(TOKEN, "rev1", brief)
+    with pytest.raises(PermissionError):
+        center.register_revision("campaign", "rev1", brief, [package], expected_previous="rev2")
+    script2 = center.approve_script(TOKEN, "rev2", brief)
+    export2 = center.approve_package(OTHER, "rev2", brief, package, script2)
+    assert not center.preview(TOKEN, "rev2", brief, package, export2)["publish_enabled"]
+
+
+def test_retired_alias_cannot_be_reactivated(setup_center, monkeypatch):
+    engine, brief, package = setup_center
+    center = ApprovalCenter(engine)
+    script = center.approve_script(TOKEN, "rev1", brief)
+    export = center.approve_package(OTHER, "rev1", brief, package, script)
+    center.retire_reviewer("reviewer", "offboarded")
+    monkeypatch.setenv("MHA_REVIEWER_DIGESTS", json.dumps({
+        "reviewer": sha256(("z" * 48).encode()).hexdigest(),
+        "other": sha256(OTHER.encode()).hexdigest(),
+    }))
+    with pytest.raises(PermissionError):
+        center.approve_script("z" * 48, "rev1", brief)
+    with pytest.raises(PermissionError):
+        center.preview(OTHER, "rev1", brief, package, export)
+    with pytest.raises(PermissionError):
+        center.retire_reviewer("reviewer", "again")
+    assert len(center.history(OTHER, "rev1")) == 2
+
+
+def test_concurrent_revision_registration(setup_center):
+    engine, brief, package = setup_center
+    center = ApprovalCenter(engine)
+
+    def register(revision):
+        try:
+            center.register_revision(
+                "campaign", revision, brief, [package], expected_previous="rev1",
+            )
+            return True
+        except PermissionError:
+            return False
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        assert sorted(executor.map(register, ("rev2", "rev3"))) == [False, True]
