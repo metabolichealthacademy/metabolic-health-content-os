@@ -110,6 +110,16 @@ def review_preview(
     if package.get("brief_hash") != fingerprint(brief):
         raise PermissionError("Brief changed")
     check_review("export", package, package_receipt)
+    try:
+        assets = tuple(Asset(**asset) for asset in package["assets"])
+        expected = draft_package(
+            package["destination"], brief, assets,
+            title=package["title"], caption=package["caption"], cta=package["cta"],
+        )
+        if fingerprint(package) != fingerprint(expected):
+            raise ValueError("Package differs from registered draft structure")
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise PermissionError("Invalid offline package") from exc
     return {
         "fingerprint": fingerprint(package),
         "status": "review_preview_only",
