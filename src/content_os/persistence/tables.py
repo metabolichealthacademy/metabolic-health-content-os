@@ -194,3 +194,32 @@ class SocialReviewerRetirementRow(Base):
     reviewer: Mapped[str] = mapped_column(String(128), primary_key=True)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SocialAssetRow(Base):
+    """Content-addressed private asset metadata; bytes remain outside the repository."""
+
+    __tablename__ = "social_assets"
+
+    asset_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    license_note: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SocialMetricRow(Base):
+    """Append-only manual aggregate observation, not a platform API measurement."""
+
+    __tablename__ = "social_metrics"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    revision: Mapped[str] = mapped_column(
+        String(128), ForeignKey("social_revisions.revision", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    destination: Mapped[str] = mapped_column(String(64), nullable=False)
+    period: Mapped[str] = mapped_column(String(100), nullable=False)
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
