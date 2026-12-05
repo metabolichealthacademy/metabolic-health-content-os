@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from content_os.persistence.tables import (
     SocialApprovalRow,
+    SocialCampaignPackageRow,
     SocialReviewerRetirementRow,
     SocialRevisionRow,
     SocialRevocationRow,
@@ -118,8 +119,10 @@ class ApprovalCenter:
                 ReviewReceipt("export", digest, "operator"),
             )
             hashes.append(digest)
-        if len(set(hashes)) != len(hashes):
-            raise ValueError("Duplicate package")
+        if len(set(hashes)) != len(hashes) or len({p["destination"] for p in packages}) != len(
+            packages
+        ):
+            raise ValueError("Duplicate package or destination")
         with Session(self.engine) as session, session.begin():
             self._serialize(session)
             previous = session.scalar(
@@ -138,6 +141,11 @@ class ApprovalCenter:
                 sequence=previous.sequence + 1 if previous else 1,
                 brief_hash=brief_hash, package_hashes=hashes, created_at=utc_now(),
             ))
+            session.flush()
+            for package, digest in zip(packages, hashes, strict=True):
+                session.add(SocialCampaignPackageRow(
+                    revision=revision, destination=package["destination"], package_hash=digest,
+                ))
 
     def retire_reviewer(self, reviewer: str, reason: str) -> None:
         """Trusted local operator operation; retirement cannot be reversed."""
@@ -218,7 +226,9 @@ class ApprovalCenter:
             self._current(session, revision, brief, package)
             export = self._active(session, package_id, revision, "export", package)
             script = self._active(session, export.parent_id or "", revision, "script", brief)
-            return review_preview(package, brief, self._receipt(script), self._receipt(export))
+            return review_preview(
+                package, brief, self._receipt(script), self._receipt(export),
+            ) | {"asset_bytes_verified": False}
 
     def revoke(self, token: str, approval_id: str, reason: str) -> None:
         if not reason.strip() or len(reason) > 500:
