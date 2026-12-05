@@ -86,3 +86,44 @@ def test_manual_analytics():
     ):
         with pytest.raises(ValueError):
             analytics_snapshot(dest, period, metrics)
+
+
+def test_fresh_receipt_cannot_validate_malformed_package():
+    brief = production_brief("Topic", ["short"], ["source"], dustin=True)
+    brief.update(
+        script="script", storyboard="storyboard", asset_licenses="authorized",
+        safety_review="reviewed", claim_map={"claim": ["source"]},
+    )
+    script = ReviewReceipt("script", fingerprint(brief), "reviewer")
+    package = draft_package(
+        "youtube", brief, (Asset("video", "a" * 64, "authorized"),),
+        title="Title", caption="Caption", cta="Learn",
+    )
+    for changes in (
+        {"destination": "unknown"},
+        {"destination_url": "https://example.com"},
+        {"platform": "other"},
+        {"assets": []},
+        {"assets": [{"asset_id": "video", "digest": "bad", "license_note": "ok"}]},
+        {"assets": None},
+        {"publish_enabled": True},
+        {"paid_api_enabled": True},
+        {"template": {}},
+        {"caption": ""},
+        {"unexpected": "field"},
+    ):
+        modified = dict(package, **changes)
+        receipt = ReviewReceipt("export", fingerprint(modified), "reviewer")
+        with pytest.raises(PermissionError):
+            review_preview(modified, brief, script, receipt)
+        with pytest.raises(PermissionError):
+            publish(modified, receipt)
+    for field in ("written_disclaimer", "source_ids"):
+        revised = dict(brief, **{field: "" if field == "written_disclaimer" else []})
+        with pytest.raises(ValueError):
+            review_preview(package, revised, script, None)
+    updated = dict(brief, source_ids=["source", "another"])
+    with pytest.raises(PermissionError):
+        review_preview(package, updated, script, None)
+    with pytest.raises(PermissionError):
+        publish(package, ReviewReceipt("publish", fingerprint(package), "reviewer"))
