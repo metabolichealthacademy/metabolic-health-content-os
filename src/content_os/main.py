@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 
 from content_os.api.health import router as health_router
+from content_os.api.social_approvals import router as social_approvals_router
 from content_os.api.workflows import router as workflow_router
 from content_os.config import get_settings
 
@@ -17,6 +18,7 @@ def create_app() -> FastAPI:
     )
     application.include_router(health_router, prefix="/api/v1")
     application.include_router(workflow_router, prefix="/api/v1")
+    application.include_router(social_approvals_router, prefix="/api/v1")
     return application
 
 
