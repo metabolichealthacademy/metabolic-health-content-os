@@ -1,0 +1,9 @@
+# Multi-scene Studio increment
+
+A trusted local operator uses prepare_campaign with a reviewer token, topic, supplied source records and claim candidates, reviewed timed scene plan, registered PNG/WAV assets, and selected destinations. The existing research, evidence, content and safety agents produce a draft with structural source linkage. This does not independently validate scientific claims. Human approval must cover the exact brief, including asset digests, captions, narration alignment and platform metadata.
+
+The local dashboard continues to accept registered request JSON. It can render the multi-scene plan, privately preview the video, record explicit final media approval and download a ZIP. The ZIP includes one reusable vertical master, SRT, manifest, source records and metadata per selected destination. It does not contain four separately rendered videos. All actions remain local; publishing and paid providers are disabled.
+
+MASLD Short 06 tests use two one-second synthetic scenes and silent WAV audio. No verified original narration or illustration is included; real 46-second content acceptance and mobile browser testing remain outstanding. The burned-in captions are scene-level text, not automatic speech transcription. Full written disclaimer is in each platform caption; the video carries a short educational disclosure and, where selected, AI presenter disclosure. The operator must verify required spoken disclaimer in narration before script approval. No automatic voice cloning or medical evidence retrieval.
+
+The renderer requires FFmpeg with drawtext, fontconfig and H.264/AAC support. The current implementation is single-process local draft preparation, not durable general agent orchestration or a topic-only public UI. No deployment, external distribution or provider access.
