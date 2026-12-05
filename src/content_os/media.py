@@ -54,9 +54,29 @@ class MediaStudio:
         if sha256(target.read_bytes()).hexdigest() != asset.digest:
             raise PermissionError("Input changed")
 
+    def _narration_gate(self, brief, package) -> None:
+        """Require reviewed provenance; synthetic fixtures are never production narration."""
+        plan = brief.get("media_plan", {})
+        entries = [a for a in package.get("assets", []) if a["asset_id"] == plan.get("audio")]
+        if len(entries) != 1:
+            raise PermissionError("Registered narration required")
+        entry = entries[0]
+        narration = brief.get("narration")
+        if not isinstance(narration, dict):
+            raise PermissionError("Reviewed narration provenance required")
+        if set(narration) != {"provider", "digest", "quality_reviewed", "purpose"}:
+            raise PermissionError("Exact narration provenance required")
+        if narration["digest"] != entry["digest"]:
+            raise PermissionError("Narration digest mismatch")
+        if narration["purpose"] != "production" or narration["quality_reviewed"] is not True:
+            raise PermissionError("Production narration must pass human quality review")
+        if narration["provider"] not in {"elevenlabs", "fish_audio", "human_recording"}:
+            raise PermissionError("Robotic fallback narration prohibited")
+
     def render(self, token, revision, brief, package, script_id) -> dict:
         if package.get("format") not in VIDEO_FORMATS:
             raise ValueError("Video package required")
+        self._narration_gate(brief, package)
         plan = brief.get("media_plan", {})
         if "scenes" in plan:
             return self._render_multi(token, revision, brief, package, script_id)
@@ -184,6 +204,7 @@ class MediaStudio:
         manifest = row.manifest
         if manifest["revision"] != row.revision:
             raise PermissionError("Render revision mismatch")
+        self._narration_gate(manifest["brief"], manifest["package"])
         reviewer = self._gate(
             session, token, row.revision, manifest["brief"],
             manifest["package"], manifest["script_id"],
