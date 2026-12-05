@@ -254,3 +254,17 @@ class GrowthHandoffRow(Base):
     ruleset: Mapped[str] = mapped_column(String(32), nullable=False)
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class StudioRenderRow(Base):
+    """Private rendered artifact snapshot; final approval is a separate audit event."""
+
+    __tablename__ = "studio_renders"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    revision: Mapped[str] = mapped_column(
+        String(128), ForeignKey("social_revisions.revision", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    manifest: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

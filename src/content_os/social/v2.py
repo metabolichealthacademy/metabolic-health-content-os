@@ -94,7 +94,7 @@ def draft_package(
         "title": title,
         "caption": caption,
         "cta": cta,
-        "template": dict(TEMPLATE),
+        **({"template": dict(TEMPLATE)} if fmt in {"short", "reel", "video", "video_post"} else {}),
         "status": "draft",
         "publish_enabled": False,
         "paid_api_enabled": False,
