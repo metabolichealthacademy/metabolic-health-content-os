@@ -1,6 +1,5 @@
 """Offline media MVP; private local assets only, no release adapter."""
 
-import json
 import shutil
 import subprocess
 from dataclasses import asdict
@@ -15,6 +14,8 @@ from content_os.social.approvals import ApprovalCenter
 from content_os.social.assets import AssetVault
 from content_os.social.v2 import Asset
 from content_os.studio import fingerprint
+
+MAX_INPUT = 32 * 1024 * 1024
 
 VIDEO_FORMATS = {"short", "reel", "video", "video_post"}
 MAX_OUTPUT = 64 * 1024 * 1024
@@ -36,11 +37,13 @@ class MediaStudio:
         path = self.vault.resolve(asset)
         with Session(self.vault.engine) as session:
             row = session.get(SocialAssetRow, (asset.asset_id, asset.digest))
-            if row is None or row.kind != kind:
+            if row is None or row.kind != kind or row.size_bytes > MAX_INPUT:
                 raise ValueError("Incorrect media asset kind")
         with self.vault._open_regular(path) as incoming:
             with target.open("wb") as outgoing:
-                shutil.copyfileobj(incoming, outgoing)
+                shutil.copyfileobj(incoming, outgoing, length=1024 * 1024)
+        if target.stat().st_size > MAX_INPUT:
+            raise ValueError("Input exceeds render size limit")
         if sha256(target.read_bytes()).hexdigest() != asset.digest:
             raise PermissionError("Input changed")
 
@@ -59,6 +62,7 @@ class MediaStudio:
         with Session(self.vault.engine) as session, session.begin():
             self.center._serialize(session)
             self._gate(session, token, revision, brief, package, script_id)
+        self.vault._check_root()
         with TemporaryDirectory(dir=self.vault.root) as directory:
             work = Path(directory)
             self._copy_asset(entries[plan["image"]], "illustration", work / "image.png")
@@ -68,12 +72,14 @@ class MediaStudio:
             subprocess.run([
                 "ffmpeg", "-nostdin", "-v", "error", "-y",
                 "-protocol_whitelist", "file", "-f", "image2", "-c:v", "png",
-                "-loop", "1", "-framerate", "30", "-i", str(work / "image.png"),
+                "-loop", "1", "-framerate", "30", "-pattern_type", "none",
+                "-i", str(work / "image.png"),
                 "-protocol_whitelist", "file", "-f", "wav", "-i", str(work / "audio.wav"),
                 "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,"
                 "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
                 "-af", "apad", "-t", str(duration), "-c:v", "libx264",
                 "-pix_fmt", "yuv420p", "-threads", "2", "-preset", "fast",
+                "-b:v", "2M", "-maxrate", "3M", "-bufsize", "6M", "-fs", str(MAX_OUTPUT),
                 "-c:a", "aac", "-movflags", "+faststart", str(output),
             ], check=True, timeout=180, capture_output=True)
             if not 0 < output.stat().st_size <= MAX_OUTPUT:
@@ -123,7 +129,11 @@ class MediaStudio:
         with Session(self.vault.engine) as session, session.begin():
             self.center._serialize(session)
             manifest, _ = self._load(session, token, identifier)
-        return manifest, self._bytes(manifest)
+        data = self._bytes(manifest)
+        with Session(self.vault.engine) as session, session.begin():
+            self.center._serialize(session)
+            self._load(session, token, identifier)
+        return manifest, data
 
     def approve(self, token: str, identifier: str, reviewed_digest: str) -> str:
         manifest, _ = self.review(token, identifier)
@@ -149,6 +159,3 @@ class MediaStudio:
                 raise PermissionError("Media approval parent mismatch")
         return data
 
-    @staticmethod
-    def manifest_json(manifest: dict) -> str:
-        return json.dumps(manifest, sort_keys=True)
