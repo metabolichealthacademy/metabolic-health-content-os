@@ -6,7 +6,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from content_os.persistence.tables import SocialMetricRow, SocialRevisionRow, utc_now
+from content_os.persistence.tables import SocialCampaignPackageRow, SocialMetricRow, utc_now
 from content_os.social.approvals import ApprovalCenter
 from content_os.social.assets import AssetVault
 from content_os.social.v2 import Asset, analytics_snapshot, draft_package
@@ -52,10 +52,12 @@ class CampaignService:
         self, token: str, revision: str, brief: dict, package: dict, approval_id: str,
     ) -> dict:
         """Require current authenticated approvals and recheck physical asset integrity."""
-        result = self.center.preview(token, revision, brief, package, approval_id)
+        self.center.preview(token, revision, brief, package, approval_id)
         for entry in package["assets"]:
             self.vault.resolve(Asset(**entry))
-        return self.center.preview(token, revision, brief, package, approval_id) | result
+        return self.center.preview(token, revision, brief, package, approval_id) | {
+            "asset_bytes_verified": True,
+        }
 
     def record_metrics(
         self, token: str, revision: str, destination: str, period: str,
@@ -64,16 +66,16 @@ class CampaignService:
         """Store manual observations only; never infer publication or fetch platform data."""
         with Session(self.vault.engine) as session, session.begin():
             self.center._serialize(session)
-            self.center._authorized(session, token)
+            reviewer = self.center._authorized(session, token)
             snapshot = analytics_snapshot(destination, period, metrics)
             if len(period) > 100:
                 raise ValueError("Reporting period too long")
-            if session.get(SocialRevisionRow, revision) is None:
-                raise ValueError("Unknown revision")
+            if session.get(SocialCampaignPackageRow, (revision, destination)) is None:
+                raise ValueError("Destination not registered for revision")
             identifier = str(uuid4())
             session.add(SocialMetricRow(
                 id=identifier, revision=revision, destination=destination,
-                period=period, metrics=snapshot["metrics"], created_at=utc_now(),
+                period=period, metrics=snapshot["metrics"], reviewer=reviewer, created_at=utc_now(),
             ))
             return identifier
 
@@ -88,6 +90,6 @@ class CampaignService:
             return [
                 analytics_snapshot(row.destination, row.period, row.metrics)
                 | {"id": row.id, "revision": row.revision,
-                   "created_at": row.created_at.isoformat()}
+                   "created_at": row.created_at.isoformat(), "reviewer": row.reviewer}
                 for row in rows
             ]
