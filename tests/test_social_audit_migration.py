@@ -1,4 +1,5 @@
-from importlib import import_module
+from pathlib import Path
+from runpy import run_path
 
 import pytest
 from alembic.migration import MigrationContext
@@ -11,11 +12,12 @@ from content_os.persistence.database import build_engine
 
 def test_audit_migration_blocks_mutation(tmp_path):
     engine = build_engine(f"sqlite:///{tmp_path / 'audit.db'}")
-    old = import_module("migrations.versions.0003_social_approvals")
-    new = import_module("migrations.versions.0004_social_lifecycle")
+    versions = Path(__file__).resolve().parents[1] / "migrations" / "versions"
+    old = run_path(str(versions / "0003_social_approvals.py"))
+    new = run_path(str(versions / "0004_social_lifecycle.py"))
     with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
-        old.upgrade()
-        new.upgrade()
+        old["upgrade"]()
+        new["upgrade"]()
         conn.execute(text(
             "INSERT INTO social_approvals "
             "(id, revision, gate, snapshot_hash, reviewer, created_at) "
@@ -53,6 +55,6 @@ def test_audit_migration_blocks_mutation(tmp_path):
                 "INSERT OR REPLACE INTO social_reviewer_retirements "
                 "(reviewer, reason, created_at) VALUES ('reviewer', 'new', CURRENT_TIMESTAMP)"
             ))
-        new.downgrade()
-        old.downgrade()
+        new["downgrade"]()
+        old["downgrade"]()
     engine.dispose()
