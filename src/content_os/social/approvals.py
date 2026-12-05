@@ -85,6 +85,8 @@ class ApprovalCenter:
     def _current(
         session: Session, revision: str, brief: dict, package: dict | None = None,
     ) -> None:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", revision):
+            raise ValueError("Invalid revision identifier")
         row = session.get(SocialRevisionRow, revision)
         if row is None or row.brief_hash != fingerprint(brief):
             raise PermissionError("Registered revision required")
@@ -186,10 +188,10 @@ class ApprovalCenter:
         return identifier
 
     def approve_script(self, token: str, revision: str, brief: dict) -> str:
-        validate_reviewable_brief(brief)
         with Session(self.engine) as session, session.begin():
             self._serialize(session)
             reviewer = self._authorized(session, token)
+            validate_reviewable_brief(brief)
             self._current(session, revision, brief)
             return self._record(session, reviewer, revision, "script", brief)
 
