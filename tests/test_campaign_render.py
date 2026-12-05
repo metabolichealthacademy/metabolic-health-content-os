@@ -40,6 +40,7 @@ def test_multiscene_masld_fixture(setup, tmp_path):  # noqa: F811
         service, TOKEN, "campaign", "rev2", intake, plan, assets,
         ["youtube", "instagram", "facebook", "tiktok"],
         expected_previous="rev1", dustin=False,
+        narration=request["brief"]["narration"],
     )
     assert draft["requires_human_review"] and len(draft["packages"]) == 4
     brief, package = draft["brief"], draft["packages"][0]
