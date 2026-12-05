@@ -222,4 +222,18 @@ class SocialMetricRow(Base):
     destination: Mapped[str] = mapped_column(String(64), nullable=False)
     period: Mapped[str] = mapped_column(String(100), nullable=False)
     metrics: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    reviewer: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SocialCampaignPackageRow(Base):
+    """Destination membership bound to a registered revision."""
+
+    __tablename__ = "social_campaign_packages"
+
+    revision: Mapped[str] = mapped_column(
+        String(128), ForeignKey("social_revisions.revision", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    destination: Mapped[str] = mapped_column(String(64), primary_key=True)
+    package_hash: Mapped[str] = mapped_column(String(64), nullable=False)
