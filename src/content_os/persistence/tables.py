@@ -168,3 +168,29 @@ class SocialRevocationRow(Base):
     reviewer: Mapped[str] = mapped_column(String(128), nullable=False)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SocialRevisionRow(Base):
+    """An operator-registered immutable campaign snapshot."""
+
+    __tablename__ = "social_revisions"
+    __table_args__ = (
+        UniqueConstraint("campaign", "sequence", name="uq_social_revision_sequence"),
+    )
+
+    revision: Mapped[str] = mapped_column(String(128), primary_key=True)
+    campaign: Mapped[str] = mapped_column(String(128), nullable=False)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    brief_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    package_hashes: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SocialReviewerRetirementRow(Base):
+    """Permanent retirement of a reviewer alias, independent of credentials."""
+
+    __tablename__ = "social_reviewer_retirements"
+
+    reviewer: Mapped[str] = mapped_column(String(128), primary_key=True)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
