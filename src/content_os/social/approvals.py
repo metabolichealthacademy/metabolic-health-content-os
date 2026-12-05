@@ -7,7 +7,8 @@ import re
 from hashlib import sha256
 from uuid import uuid4
 
-from sqlalchemy import Engine, select, text as sql_text
+from sqlalchemy import Engine, select
+from sqlalchemy import text as sql_text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
@@ -16,10 +17,19 @@ from content_os.social.v2 import review_preview
 from content_os.studio import ReviewReceipt, fingerprint, validate_reviewable_brief
 
 
+def _unique_entries(pairs: list[tuple[str, str]]) -> dict[str, str]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate reviewer alias")
+    return result
+
+
 def reviewer_entries() -> dict[str, str]:
     """Reject the entire configuration if any entry is malformed or ambiguous."""
     try:
-        entries = json.loads(os.environ.get("MHA_REVIEWER_DIGESTS", "{}"))
+        entries = json.loads(
+            os.environ.get("MHA_REVIEWER_DIGESTS", "{}"), object_pairs_hook=_unique_entries
+        )
         if not isinstance(entries, dict) or any(
             not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", name)
             or not isinstance(expected, str)
