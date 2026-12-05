@@ -1,4 +1,5 @@
 import json
+import os
 from hashlib import sha256
 
 import pytest
@@ -78,7 +79,11 @@ def test_campaign_all_destinations_and_review(campaign):
     approval = service.center.approve_package(TOKEN, "rev1", brief, package, script)
     with pytest.raises(PermissionError):
         service.preview("invalid", "rev1", brief, package, approval)
-    assert not service.preview(TOKEN, "rev1", brief, package, approval)["publish_enabled"]
+    assert not service.center.preview(TOKEN, "rev1", brief, package, approval)[
+        "asset_bytes_verified"
+    ]
+    preview = service.preview(TOKEN, "rev1", brief, package, approval)
+    assert preview["asset_bytes_verified"] and not preview["publish_enabled"]
     with pytest.raises(PermissionError):
         service.preview(TOKEN, "rev1", brief, packages[1], approval)
     service.center.revoke(TOKEN, script, "withdrawn")
@@ -123,10 +128,12 @@ def test_persistent_metrics(campaign):
     history = CampaignService(vault).metrics_history(TOKEN, "rev1")
     assert len(history) == 2
     assert history[0]["id"] == first
+    assert all(row["reviewer"] == "reviewer" for row in history)
     assert all(row["source"] == "manual_unverified" for row in history)
     for revision, destination, period, metrics in (
         ("unknown", "youtube", "week1", {"views": 1}),
         ("rev1", "unknown", "week1", {"views": 1}),
+        ("rev1", "instagram", "week1", {"views": 1}),
         ("rev1", "youtube", "x" * 101, {"views": 1}),
         ("rev1", "youtube", "week1", {"views": -1}),
     ):
@@ -137,3 +144,45 @@ def test_persistent_metrics(campaign):
     service.center.retire_reviewer("reviewer", "retired")
     with pytest.raises(PermissionError):
         service.record_metrics(TOKEN, "rev1", "youtube", "week2", {"views": 1})
+
+
+def test_vault_rejects_symlinks_special_files_and_public_permissions(campaign, tmp_path):
+    vault, source, asset, _ = campaign
+    link = tmp_path / "link"
+    link.symlink_to(source)
+    with pytest.raises(PermissionError):
+        vault.ingest("link", link, "video", "test")
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo)
+    with pytest.raises(PermissionError):
+        vault.ingest("fifo", fifo, "video", "test")
+    root_link = tmp_path / "vault-link"
+    root_link.symlink_to(vault.root, target_is_directory=True)
+    with pytest.raises(PermissionError):
+        AssetVault(vault.engine, root_link)
+    path = vault.resolve(asset)
+    path.chmod(0o644)
+    with pytest.raises(PermissionError):
+        vault.resolve(asset)
+    path.unlink()
+    path.symlink_to(source)
+    with pytest.raises(PermissionError):
+        vault.resolve(asset)
+
+
+def test_vault_root_replacement_and_size_limits(campaign, tmp_path, monkeypatch):
+    vault, source, asset, _ = campaign
+    monkeypatch.setattr("content_os.social.assets.MAX_BYTES", 1)
+    with pytest.raises(ValueError):
+        vault.ingest("large", source, "video", "test")
+    source.write_bytes(b"")
+    with pytest.raises(ValueError):
+        vault.ingest("empty", source, "video", "test")
+    vault.root.chmod(0o755)
+    with pytest.raises(PermissionError):
+        vault.resolve(asset)
+    vault.root.chmod(0o700)
+    vault.root.rename(tmp_path / "old-vault")
+    vault.root.mkdir(mode=0o700)
+    with pytest.raises(PermissionError):
+        vault.resolve(asset)
