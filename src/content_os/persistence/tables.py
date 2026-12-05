@@ -237,3 +237,20 @@ class SocialCampaignPackageRow(Base):
     )
     destination: Mapped[str] = mapped_column(String(64), primary_key=True)
     package_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class GrowthHandoffRow(Base):
+    """Immutable advisory snapshot keyed by exact inputs and ruleset."""
+
+    __tablename__ = "growth_handoffs"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    campaign: Mapped[str] = mapped_column(String(128), nullable=False)
+    revision: Mapped[str] = mapped_column(
+        String(128), ForeignKey("social_revisions.revision", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    reviewer: Mapped[str] = mapped_column(String(128), nullable=False)
+    ruleset: Mapped[str] = mapped_column(String(32), nullable=False)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
