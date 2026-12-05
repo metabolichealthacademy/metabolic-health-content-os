@@ -16,7 +16,7 @@ DESTINATIONS = {
     "threads": ("threads", "https://www.threads.com/@metabolichealthmd"),
     "reddit_profile": ("reddit", "https://www.reddit.com/user/MetabolicNews/"),
     "reddit_community": ("reddit", "https://www.reddit.com/r/MetabolicHealthNews/"),
-    "substack": ("substack", "https://open.substack.com/pub/themetabolichealthacademy"),
+    "substack": ("substack", "https://substack.com/@themetabolichealthacademy"),
     "website": ("website", "https://themetabolichealthacademy.com/"),
 }
 # Public links are user-supplied; not authenticated platform account IDs.

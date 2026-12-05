@@ -130,3 +130,9 @@ def test_fresh_receipt_cannot_validate_malformed_package():
         review_preview(package, updated, script, None)
     with pytest.raises(PermissionError):
         publish(package, ReviewReceipt("publish", fingerprint(package), "reviewer"))
+
+
+def test_substack_profile_destination():
+    assert DESTINATIONS["substack"] == (
+        "substack", "https://substack.com/@themetabolichealthacademy",
+    )

@@ -77,6 +77,15 @@ def download(identifier: str, approval_id: str, token: Token) -> Response:
     })
 
 
+@router.get("/renders/{identifier}/campaign")
+def campaign_download(identifier: str, approval_id: str, token: Token) -> Response:
+    data = execute(studio().download_campaign, token, identifier, approval_id)
+    return Response(data, media_type="application/zip", headers={
+        "Cache-Control": "no-store",
+        "Content-Disposition": 'attachment; filename="mha-campaign.zip"',
+    })
+
+
 @router.get("", response_class=HTMLResponse)
 def dashboard() -> HTMLResponse:
     return HTMLResponse(PAGE, headers={
@@ -113,6 +122,7 @@ autocomplete="off"></label><small>Token remains in this page, never stored.</sma
 <pre id="manifest"></pre><button id="approve" disabled>Approve exact rendered bytes</button>
 </section><section><h2>3. Download</h2>
 <button id="download" disabled>Download approved MP4</button>
+<button id="zip" disabled>Download approved campaign ZIP</button>
 <p>Publishing disabled. Educational only; no medical advice.</p></section>
 <pre id="status" role="status"></pre></main>
 <script>
@@ -130,7 +140,7 @@ function run(fn){return async()=>{try{el('status').textContent='Working locally'
  await fn();el('status').textContent='Complete';}
  catch(e){el('status').textContent=e.message;}};}
 el('render').onclick=run(async()=>{
- result=null;approval=null;el('approve').disabled=true;el('download').disabled=true;
+ result=null;approval=null;el('approve').disabled=true;el('download').disabled=true;el('zip').disabled=true;
  if(previewUrl)URL.revokeObjectURL(previewUrl);
  el('player').removeAttribute('src');el('manifest').textContent='';
  result=await(await call('/render','POST',JSON.parse(el('request').value))).json();
@@ -144,11 +154,18 @@ el('approve').onclick=run(async()=>{
  approval=await(await call('/renders/'+result.render_id+'/approve','POST',
  {reviewed_digest:result.manifest.asset.digest})).json();
  el('download').disabled=false;
+ el('zip').disabled=result.manifest.renderer!=='ffmpeg-multiscene-v1';
 });
 el('download').onclick=run(async()=>{
  const bytes=await(await call('/renders/'+result.render_id+'/download?approval_id='+
  encodeURIComponent(approval.approval_id))).blob();
  const url=URL.createObjectURL(bytes);const a=document.createElement('a');
  a.href=url;a.download='mha-vertical.mp4';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+el('zip').onclick=run(async()=>{
+ const bytes=await(await call('/renders/'+result.render_id+'/campaign?approval_id='+
+ encodeURIComponent(approval.approval_id))).blob();
+ const url=URL.createObjectURL(bytes);const a=document.createElement('a');
+ a.href=url;a.download='mha-campaign.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 </script></html>"""
