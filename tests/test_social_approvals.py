@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 
 import pytest
@@ -135,6 +136,9 @@ def test_removed_reviewer_blocks_dependent_preview(setup_center, monkeypatch):
 
 def test_invalid_allowlist_fails_closed(setup_center, monkeypatch):
     digest = sha256(TOKEN.encode()).hexdigest()
+    monkeypatch.setenv("MHA_REVIEWER_DIGESTS", '{"reviewer":"a","reviewer":"b"}')
+    with pytest.raises(PermissionError):
+        authenticate(TOKEN)
     for entries in (
         {"reviewer": digest, "other": digest},
         {"reviewer": digest, "other": "é" * 64},
@@ -146,8 +150,6 @@ def test_invalid_allowlist_fails_closed(setup_center, monkeypatch):
 
 
 def test_concurrent_revocation(setup_center):
-    from concurrent.futures import ThreadPoolExecutor
-
     engine, brief, package = setup_center
     center = ApprovalCenter(engine)
     script = center.approve_script(TOKEN, "rev1", brief)
