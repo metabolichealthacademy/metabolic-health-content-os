@@ -2,9 +2,12 @@ import json
 from hashlib import sha256
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from content_os.orchestration.shared_brain import CampaignSharedBrain
 from content_os.persistence.database import build_engine, initialize_database
+from content_os.persistence.tables import GrowthHandoffRow
 from content_os.social.approvals import ApprovalCenter
 from content_os.social.assets import AssetVault
 from content_os.social.campaigns import CampaignService, DestinationDraft
@@ -109,3 +112,46 @@ def test_growth_rejects_invalid_or_stale_access(growth_setup):
     service.center.retire_reviewer("reviewer", "retired")
     with pytest.raises(PermissionError):
         agent.analyze(TOKEN, "rev2", "week1", "week2", readiness, comparable_periods=True)
+
+
+def test_corrected_metrics_invalidate_feedback(growth_setup):
+    service, _, _ = growth_setup
+    agent = GrowthAgent(service.center)
+    flags = dict.fromkeys(READINESS, True)
+    service.record_metrics(TOKEN, "rev1", "youtube", "a", {"views": 10})
+    service.record_metrics(TOKEN, "rev1", "youtube", "b", {"views": 5})
+    report = agent.analyze(TOKEN, "rev1", "a", "b", flags, comparable_periods=True)
+    assert report["comparisons"][0]["changes"]["views"]["percent_change"] == -50
+    assert "Collect comparable engagement" in report["recommendations"][0]["action"]
+    assert report["readiness"]["platform_eligibility"] == "not_verified"
+    assert report["readiness"]["revenue_forecast"] is None
+    service.record_metrics(TOKEN, "rev1", "youtube", "b", {"views": 20})
+    with pytest.raises(PermissionError, match="Analytics changed"):
+        agent.feedback(TOKEN, "rev1", report["handoff_id"])
+    revised = agent.analyze(TOKEN, "rev1", "a", "b", flags, comparable_periods=True)
+    assert revised["handoff_id"] != report["handoff_id"]
+    assert revised["comparisons"][0]["changes"]["views"]["percent_change"] == 100
+
+
+def test_growth_handoff_integrity_and_author_retirement(growth_setup, monkeypatch):
+    service, _, _ = growth_setup
+    agent = GrowthAgent(service.center)
+    flags = dict.fromkeys(READINESS, False)
+    report = agent.analyze(TOKEN, "rev1", "a", "b", flags, comparable_periods=True)
+    identifier = report["handoff_id"]
+    with Session(service.vault.engine) as session, session.begin():
+        row = session.scalar(select(GrowthHandoffRow).where(GrowthHandoffRow.id == identifier))
+        row.snapshot = {**row.snapshot, "publish_enabled": True}
+    with pytest.raises(PermissionError, match="integrity"):
+        agent.feedback(TOKEN, "rev1", identifier)
+    with pytest.raises(PermissionError, match="integrity"):
+        agent.analyze(TOKEN, "rev1", "a", "b", flags, comparable_periods=True)
+    fresh = agent.analyze(TOKEN, "rev1", "c", "d", flags, comparable_periods=True)
+    other = "h" * 48
+    monkeypatch.setenv("MHA_REVIEWER_DIGESTS", json.dumps({
+        "reviewer": sha256(TOKEN.encode()).hexdigest(),
+        "other": sha256(other.encode()).hexdigest(),
+    }))
+    service.center.retire_reviewer("reviewer", "retired")
+    with pytest.raises(PermissionError, match="author retired"):
+        agent.feedback(other, "rev1", fresh["handoff_id"])
