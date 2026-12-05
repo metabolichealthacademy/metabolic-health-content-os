@@ -42,6 +42,9 @@ def test_drafts_and_reviews():
     for destination, (platform, _) in DESTINATIONS.items():
         package = draft_package(destination, brief, (asset,), **kwargs)
         assert package["format"] == AGENTS[platform][0]
+        assert ("template" in package) == (package["format"] in {
+            "short", "reel", "video", "video_post",
+        })
         assert not package["publish_enabled"]
         assert not package["paid_api_enabled"]
         script = ReviewReceipt("script", fingerprint(brief), "reviewer")
