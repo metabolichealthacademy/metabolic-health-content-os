@@ -1,0 +1,154 @@
+"""Offline media MVP; private local assets only, no release adapter."""
+
+import json
+import shutil
+import subprocess
+from dataclasses import asdict
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from sqlalchemy.orm import Session
+
+from content_os.persistence.tables import SocialAssetRow, StudioRenderRow, utc_now
+from content_os.social.approvals import ApprovalCenter
+from content_os.social.assets import AssetVault
+from content_os.social.v2 import Asset
+from content_os.studio import fingerprint
+
+VIDEO_FORMATS = {"short", "reel", "video", "video_post"}
+MAX_OUTPUT = 64 * 1024 * 1024
+
+
+class MediaStudio:
+    def __init__(self, vault: AssetVault) -> None:
+        self.vault = vault
+        self.center = ApprovalCenter(vault.engine)
+
+    def _gate(self, session, token, revision, brief, package, script_id):
+        reviewer = self.center._authorized(session, token)
+        self.center._current(session, revision, brief, package)
+        self.center._active(session, script_id, revision, "script", brief)
+        return reviewer
+
+    def _copy_asset(self, entry: dict, kind: str, target: Path) -> None:
+        asset = Asset(**entry)
+        path = self.vault.resolve(asset)
+        with Session(self.vault.engine) as session:
+            row = session.get(SocialAssetRow, (asset.asset_id, asset.digest))
+            if row is None or row.kind != kind:
+                raise ValueError("Incorrect media asset kind")
+        with self.vault._open_regular(path) as incoming:
+            with target.open("wb") as outgoing:
+                shutil.copyfileobj(incoming, outgoing)
+        if sha256(target.read_bytes()).hexdigest() != asset.digest:
+            raise PermissionError("Input changed")
+
+    def render(self, token, revision, brief, package, script_id) -> dict:
+        if package.get("format") not in VIDEO_FORMATS:
+            raise ValueError("Video package required")
+        plan = brief.get("media_plan", {})
+        if set(plan) != {"image", "audio", "duration_seconds"}:
+            raise ValueError("Reviewed media plan required")
+        duration = plan["duration_seconds"]
+        if type(duration) is not int or not 1 <= duration <= 60:
+            raise ValueError("Duration must be 1–60 seconds")
+        entries = {entry["asset_id"]: entry for entry in package["assets"]}
+        if plan["image"] not in entries or plan["audio"] not in entries:
+            raise ValueError("Media plan assets not registered in package")
+        with Session(self.vault.engine) as session, session.begin():
+            self.center._serialize(session)
+            self._gate(session, token, revision, brief, package, script_id)
+        with TemporaryDirectory(dir=self.vault.root) as directory:
+            work = Path(directory)
+            self._copy_asset(entries[plan["image"]], "illustration", work / "image.png")
+            self._copy_asset(entries[plan["audio"]], "audio", work / "audio.wav")
+            output = work / "video.mp4"
+            # Fixed input formats and local-only protocols prevent playlist/network inputs.
+            subprocess.run([
+                "ffmpeg", "-nostdin", "-v", "error", "-y",
+                "-protocol_whitelist", "file", "-f", "image2", "-c:v", "png",
+                "-loop", "1", "-framerate", "30", "-i", str(work / "image.png"),
+                "-protocol_whitelist", "file", "-f", "wav", "-i", str(work / "audio.wav"),
+                "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,"
+                "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                "-af", "apad", "-t", str(duration), "-c:v", "libx264",
+                "-pix_fmt", "yuv420p", "-threads", "2", "-preset", "fast",
+                "-c:a", "aac", "-movflags", "+faststart", str(output),
+            ], check=True, timeout=180, capture_output=True)
+            if not 0 < output.stat().st_size <= MAX_OUTPUT:
+                raise ValueError("Invalid rendered media size")
+            asset = self.vault.ingest(
+                "render-" + fingerprint([revision, package, script_id])[:48],
+                output, "video", "Derived from operator-authorized reviewed assets",
+            )
+        manifest = {
+            "revision": revision, "brief": brief, "package": package,
+            "script_id": script_id, "asset": asdict(asset),
+            "renderer": "ffmpeg-local-v1", "publish_enabled": False,
+        }
+        identifier = fingerprint(manifest)
+        with Session(self.vault.engine) as session, session.begin():
+            self.center._serialize(session)
+            self._gate(session, token, revision, brief, package, script_id)
+            if session.get(StudioRenderRow, identifier) is None:
+                session.add(StudioRenderRow(
+                    id=identifier, revision=revision, manifest=manifest, created_at=utc_now(),
+                ))
+        return {"render_id": identifier, "manifest": manifest}
+
+    def _load(self, session, token, identifier):
+        row = session.get(StudioRenderRow, identifier)
+        if row is None or fingerprint(row.manifest) != identifier:
+            raise PermissionError("Render unavailable")
+        manifest = row.manifest
+        if manifest["revision"] != row.revision:
+            raise PermissionError("Render revision mismatch")
+        reviewer = self._gate(
+            session, token, row.revision, manifest["brief"],
+            manifest["package"], manifest["script_id"],
+        )
+        return manifest, reviewer
+
+    def _bytes(self, manifest: dict) -> bytes:
+        asset = Asset(**manifest["asset"])
+        path = self.vault.resolve(asset)
+        with self.vault._open_regular(path) as incoming:
+            data = incoming.read(MAX_OUTPUT + 1)
+        if len(data) > MAX_OUTPUT or sha256(data).hexdigest() != asset.digest:
+            raise PermissionError("Rendered bytes changed")
+        return data
+
+    def review(self, token: str, identifier: str) -> tuple[dict, bytes]:
+        with Session(self.vault.engine) as session, session.begin():
+            self.center._serialize(session)
+            manifest, _ = self._load(session, token, identifier)
+        return manifest, self._bytes(manifest)
+
+    def approve(self, token: str, identifier: str, reviewed_digest: str) -> str:
+        manifest, _ = self.review(token, identifier)
+        if reviewed_digest != manifest["asset"]["digest"]:
+            raise PermissionError("Exact reviewed digest required")
+        with Session(self.vault.engine) as session, session.begin():
+            self.center._serialize(session)
+            manifest, reviewer = self._load(session, token, identifier)
+            return self.center._record(
+                session, reviewer, manifest["revision"], "media",
+                manifest, manifest["script_id"],
+            )
+
+    def download(self, token: str, identifier: str, approval_id: str) -> bytes:
+        manifest, data = self.review(token, identifier)
+        with Session(self.vault.engine) as session, session.begin():
+            self.center._serialize(session)
+            manifest, _ = self._load(session, token, identifier)
+            approval = self.center._active(
+                session, approval_id, manifest["revision"], "media", manifest,
+            )
+            if approval.parent_id != manifest["script_id"]:
+                raise PermissionError("Media approval parent mismatch")
+        return data
+
+    @staticmethod
+    def manifest_json(manifest: dict) -> str:
+        return json.dumps(manifest, sort_keys=True)
