@@ -60,6 +60,8 @@ def setup(tmp_path, monkeypatch):
         storyboard="Solid test image", asset_licenses="Synthetic test assets",
         safety_review="Test only", claim_map={"Fixture": ["fixture"]},
         media_plan={"image": "image", "audio": "audio", "duration_seconds": 1},
+        narration={"provider": "human_recording", "digest": assets[1].digest,
+                   "quality_reviewed": True, "purpose": "production"},
     )
     service = CampaignService(vault)
     drafts = (DestinationDraft("youtube", "Test", "Not for release", "Review", assets),)
@@ -148,3 +150,19 @@ def test_studio_unconfigured(setup, monkeypatch):
     _, _, request, _ = setup
     monkeypatch.delenv("MHA_STUDIO_VAULT")
     assert TestClient(app).post(BASE + "/render", json=request, headers=HEADERS).status_code == 503
+
+
+def test_narration_policy(setup):
+    vault, _, request, _ = setup
+    studio = MediaStudio(vault)
+    brief, package = request["brief"], request["package"]
+    for changes in ({"provider": "espeak"}, {"provider": "unknown"},
+                    {"quality_reviewed": False}, {"purpose": "fixture"}, {"digest": "bad"}):
+        bad = dict(brief, narration=dict(brief["narration"], **changes))
+        with pytest.raises(PermissionError):
+            studio.render(TOKEN, "rev1", bad, package, request["script_id"])
+    with pytest.raises(PermissionError):
+        studio._narration_gate({k: v for k, v in brief.items() if k != "narration"}, package)
+    for provider in ("elevenlabs", "fish_audio", "human_recording"):
+        studio._narration_gate(dict(brief, narration=dict(brief["narration"], provider=provider)),
+                              package)
