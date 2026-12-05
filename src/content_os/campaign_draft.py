@@ -12,6 +12,7 @@ def prepare_campaign(
     service: CampaignService, token: str, campaign: str, revision: str,
     intake: WorkflowCreate, plan: dict, assets: tuple[Asset, ...],
     destinations: list[str], *, expected_previous: str | None, dustin: bool,
+    narration: dict | None = None,
 ) -> dict:
     """Trusted local operator only. References and narration require human verification."""
     from dataclasses import asdict
@@ -74,6 +75,8 @@ def prepare_campaign(
         }
         for destination in destinations
     }
+    if narration is not None:
+        brief["narration"] = narration
     metadata = platform_metadata(brief)
     drafts = tuple(
         DestinationDraft(destination, assets=assets, **metadata[destination])
