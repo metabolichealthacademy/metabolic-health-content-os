@@ -139,3 +139,32 @@ class EvidenceIngestionReceiptRow(Base):
     content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SocialApprovalRow(Base):
+    """Immutable decision for an exact offline review snapshot."""
+
+    __tablename__ = "social_approvals"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    revision: Mapped[str] = mapped_column(String(128), nullable=False)
+    gate: Mapped[str] = mapped_column(String(16), nullable=False)
+    snapshot_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    reviewer: Mapped[str] = mapped_column(String(128), nullable=False)
+    parent_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("social_approvals.id", ondelete="RESTRICT")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SocialRevocationRow(Base):
+    """Append-only revocation; the original approval is never overwritten."""
+
+    __tablename__ = "social_revocations"
+
+    approval_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("social_approvals.id", ondelete="RESTRICT"), primary_key=True
+    )
+    reviewer: Mapped[str] = mapped_column(String(128), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
