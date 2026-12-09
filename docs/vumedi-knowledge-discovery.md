@@ -1,6 +1,6 @@
 # VuMedi clinical knowledge discovery (phase 1)
 
-Status: proposed; no live integration enabled.
+Status: phase 1 prototype implemented on the review branch; no live integration enabled.
 
 Extend the existing ResearchAgent, not the orchestrator or a new autonomous agent. Align with Task 5C reviewed source-manifest loading. VuMedi is a discovery source, never sufficient evidence for a clinical claim.
 
@@ -35,3 +35,17 @@ ResearchAgent -> discovery normalization -> reviewed primary-source retrieval ->
 8. EvidencePath integration requires separately reviewed interface and tests; no cross-repository writes in phase 1.
 
 Public education outputs must be original, non-personalized and reviewed before release.
+
+## Implemented prototype
+
+Use ResearchAgent(discovery_enabled=True) only in an authorized local process. The default
+constructor disables intake. The registry accepts only reviewed topic labels and a date;
+source platform is fixed to VuMedi. It stores canonical IDs and normalized alias provenance
+in memory, returning immutable unverified verification requests. No arbitrary URLs or notes
+are accepted in this slice, and no evidence sources or claims are created. Existing run()
+output and workflow transitions remain unchanged.
+
+Persistence, reviewed taxonomy expansion, authorized public URL metadata, and an actual
+EvidencePath transport remain deferred. The interface returns requests for independent
+verification, not verified evidence. No API route or environment toggle is exposed.
+CI must pass before review/merge; human medical and editorial approval remains mandatory.
