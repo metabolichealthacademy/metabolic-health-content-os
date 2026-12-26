@@ -55,6 +55,10 @@ information. Retention and deletion policy enforcement will be added with authen
 production use. Audit rows restrict deletion of their parent workflow. Production startup does not
 create tables automatically; deployment must run the reviewed Alembic migrations first.
 
+## MHA editorial operating standard
+
+Use the existing [brand authority and audience growth guide](docs/mha-brand-authority-v1.md) and [content bank / production queue](docs/mha-content-bank-v1.md) to apply recognition, consistency, authority, efficiency, audience growth and continuous improvement through this same workflow. The guide includes long-video repurposing, voice quality checks and a closed-loop correction procedure. These are editorial procedures and manual handoffs, not additional runtime agents, automated provider connections, publish permissions or proof that live analytics are available.
+
 ## Local setup
 
 ```bash
