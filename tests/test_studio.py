@@ -130,3 +130,33 @@ def test_general_handoff_cannot_queue_production():
 def test_brief_rejects_blank_evidence_ids(refs):
     with pytest.raises(ValueError):
         production_brief("MASLD", ["short"], refs, dustin=True)
+
+
+def test_video_editorial_guidance_is_format_specific_and_advisory():
+    short = production_brief("Example", ["short"], ["source"], dustin=True)
+    long = production_brief("Example", ["long-form"], ["source"], dustin=True)
+    both = production_brief("Example", ["YouTube Shorts", "youtube-long"], ["source"], dustin=True)
+    assert set(short["video_editorial_guidance"]) == {"short"}
+    assert set(long["video_editorial_guidance"]) == {"long"}
+    assert set(both["video_editorial_guidance"]) == {"long", "short"}
+    assert "75–105" in str(long["video_editorial_guidance"])
+    assert "75–105" not in str(short["video_editorial_guidance"])
+    assert "1–2 seconds" in str(short["video_editorial_guidance"])
+    assert "disclosures" in str(both["video_editorial_guidance"])
+    assert both["status"] == "draft"
+    assert "not a physician" in both["spoken_disclaimer"]
+    assert "patient–physician" in both["written_disclaimer"]
+    for fmt in ("newsletter", "article", "carousel", "infographic"):
+        brief = production_brief("Example", [fmt], ["source"], dustin=False)
+        assert "video_editorial_guidance" not in brief
+
+
+def test_video_guidance_edit_invalidates_exact_review():
+    brief = complete_brief()
+    receipt = ReviewReceipt("script", fingerprint(brief), "test-human-reviewer")
+    check_brief_review(brief, receipt)
+    brief["video_editorial_guidance"]["short"].append("Revised guidance")
+    with pytest.raises(PermissionError):
+        check_brief_review(brief, receipt)
+    with pytest.raises(PermissionError):
+        queue_production_brief(SharedBrain(), brief, receipt)

@@ -59,6 +59,31 @@ class SharedBrain:
         return self._results.get((task, owner, fingerprint(inputs)))
 
 
+def video_editorial_guidance(formats: list[str]) -> dict[str, list[str]]:
+    """Return advisory, format-specific instructions; never approve a video."""
+    normalized = {fmt.strip().lower().replace("-", "_").replace(" ", "_") for fmt in formats}
+    guidance: dict[str, list[str]] = {}
+    if normalized & {"long", "long_form", "long_video", "youtube_long", "youtube_long_form"}:
+        guidance["long"] = [
+            "Hook in the first five seconds; first useful point by about 15–30 seconds.",
+            "Deliver the promised points, then the practical summary; no optional late tangents.",
+            "Plan visual resets every 30–60 seconds and narrative re-hooks every 75–105 seconds.",
+            "Resolve each re-hook promptly using verified claims and necessary qualifications.",
+            "Recommend one available related video before sign-off; verify end-screen placement.",
+            "Preserve required disclosures, medical qualifications and exact-revision review.",
+        ]
+    if normalized & {"short", "shorts", "short_video", "youtube_short", "youtube_shorts",
+                     "reel", "reels", "tiktok", "vertical_video"}:
+        guidance["short"] = [
+            "Start with a source-supported statement or contextualized number in 1–2 seconds.",
+            "Show the key takeaway immediately; skip generic greetings, date and logo intros.",
+            "One focused claim with necessary qualifications; re-engage naturally if helpful.",
+            "For YouTube Shorts, plan one available related video or a truthful alternative.",
+            "Preserve required disclosures, medical qualifications and exact-revision review.",
+        ]
+    return guidance
+
+
 def production_brief(
     topic: str, formats: list[str], source_ids: list[str], *, dustin: bool
 ) -> dict:
@@ -69,7 +94,7 @@ def production_brief(
         raise ValueError("Formats must be nonblank strings")
     if any(not isinstance(ref, str) or not ref.strip() for ref in source_ids):
         raise ValueError("Evidence references must be nonblank strings")
-    return {
+    brief: dict = {
         "topic": topic,
         "dustin": dustin,
         "formats": sorted(set(formats)),
@@ -79,6 +104,10 @@ def production_brief(
         "status": "draft",
         "required": ["claim_map", "script", "storyboard", "asset_licenses", "safety_review"],
     }
+    guidance = video_editorial_guidance(formats)
+    if guidance:
+        brief["video_editorial_guidance"] = guidance
+    return brief
 
 
 @dataclass(frozen=True)
