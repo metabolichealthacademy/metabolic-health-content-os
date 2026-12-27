@@ -25,6 +25,14 @@ Draft profile copy (review before applying; no account edits):
 - Add “Physician-reviewed” only where the exact published material has a documented human physician review. No candidate credentials described as certification.
 - Website CTA: Explore resources at https://themetabolichealthacademy.com/ (verify actual destination and availability before use).
 - Three pinned posts: Start here (mission and presenter disclosure); Know Your Numbers (guide or verified resource); Ask Your Doctor (educational follow-up and scope).
+## Owner-approved Dustin Beck creative direction (2026-12-26)
+Apply these editorial instructions to new long-form and short-form videos and their reviewed derivatives. Keep scientific accuracy, necessary qualifications, patient safety and exact-revision human approval ahead of engagement. These are manual operating requirements for the existing roles, not new runtime enforcement or public-release authorization.
+
+- Master on-camera reference: the owner-supplied Dustin Beck studio portrait (blue open-collar shirt, lapel microphone, warm desk/studio lighting, bookshelves, greenery, original navy-and-gold MHA backdrop). Match the approved appearance, proportions, expression and voice identity in new shots; do not change the face, redesign the studio or introduce a new avatar without owner review. No white coat, physician title, hospital affiliation or simulated clinical role. Preserve the AI educational presenter disclosure.
+- Use the owner-supplied simple circular portrait with original MHA emblem for profile/identity artwork and the more elaborate circular promotional artwork only for promotional uses after correcting the inconsistent motto. Keep `LEARN • PREVENT • THRIVE` everywhere; do not use `Learn | Optimize | Thrive` in new approved exports. Use the original leaf emblem and established palette, not an alternate promotional logo as a replacement.
+- Production role: register the exact approved reference versions/digests in the existing private asset record or manual handoff; record intended use, rights and owner approval. Do not commit the images, voice identifiers, private storage links or other private media to this public repository. Asset approval does not automatically approve a rendered video. Missing reference, rights or verified identity remains pending; do not fabricate or substitute it. Fish Audio remains the reference workflow; approved Chatterbox renditions may be used when they match and pass the existing voice review. Use the existing voice selection process, not a new provider.
+- In long videos, use Dustin on camera for the opening and closing and return at helpful section transitions; retain the 75–105-second long-form re-hook rule unchanged. In Shorts, prefer Dustin's face on the first frame/hook and again for the takeaway where available; an approved voice-led visual-only treatment is acceptable if deliberate and documented. Do not manufacture lip-sync or use an unapproved face/voice when source assets are unavailable.
+
 ## Five recognizable series
 | ID | Series | Repeatable promise | Visual cue |
 |---|---|---|---|
@@ -39,6 +47,32 @@ Draft profile copy (review before applying; no account edits):
 - Long video: 16:9, normally 950–1,100 spoken words (approximately 7–9 min at 125–140 spoken words/min; verify actual narration), within the existing 6–12 min format when needed. Use the long-video re-hook standard below, approved presenter opening/closing, B-roll with license provenance, captions and source list. No unverified medical images.
 - Newsletter: one clear educational takeaway, evidence link, limitations, resource CTA, disclosure. Do not apply video R01 template to newsletter/article; use existing format-specific requirements.
 - No stock/image rights assumptions, no patient photos or personal data. No AI claim of medical approval. All public text, captions and embedded claims must be reviewed.
+## Short-video creative production standard (owner-approved direction, 2026-12-26)
+Applies to YouTube Shorts and adapted vertical video/Reels for Instagram, TikTok, Facebook and other approved destinations. Use the existing script, safety, production and owner handoffs; the long-video re-hook cadence does not apply.
+
+| Editorial step | Default production guidance (flexible, not a safety timer) |
+|---|---|
+| Hook (first 0–3 seconds) | One clear, curiosity-led question or statement supported by the source pack. Begin immediately; no extended logo intro, fear or exaggerated promise. |
+| Explain | One focused takeaway, conversational grades 5–7 where practical; explain necessary medical terms in plain language. Aim for about 130–150 spoken words/min where natural, with pauses for important findings; verify actual audio rather than assuming duration. |
+| Re-engage | When useful, add a brief bridge or curiosity re-hook around 10–15 seconds, pay it off promptly and keep the same verified claim context. No artificial unresolved loop or delayed safety information. |
+| Visual story | Prefer relevant B-roll, medically accurate diagrams, simple evidence graphics and presenter cutaways. Plan meaningful visual changes approximately every 3–5 seconds where helpful; allow longer holds for reading and understanding. Avoid prolonged caption-only slides unless intentionally justified, and avoid decorative/disorienting effects. Use clean transitions. |
+| Takeaway and next step | State the useful takeaway and appropriate general prevention/follow-up question; add one verified educational website or follow CTA where appropriate, without promises or individualized advice. |
+| End card | Retain readable education-only, no medical-advice and no patient–physician relationship disclosures and AI-presenter disclosure as applicable. Size and display long enough to read; never shorten or hide required disclosures to improve retention. |
+
+Use a 9:16 1080×1920 vertical master, target 45–60 seconds and 30 fps by default when compatible with source and destination; allow justified variation. Keep captions high contrast (white with selective gold emphasis on navy), normally at most two lines with comfortable mobile-safe margins; use plain-language text for older viewers, numerals/units with context, and verify against narration. Check the official logo is whole and not behind overlays. Include evidence attribution on relevant graphics and in accompanying copy as appropriate, preserve study design, population, comparison, relative vs absolute risk and uncertainty; verify titles/thumbnails too. Illustrations must be accurate, licensed/authorized and clearly identified when illustrative.
+
+### Seven-point pre-release review (existing workflow)
+For each exact video revision and destination, record pass / needs correction / pending / justified not applicable, actual evidence or timestamp and responsible role; this is a manual checklist within the existing review, not a parallel approval gate or automated score.
+1. Dustin voice and delivery: listen to exact audio for approved voice identity, pronunciation, natural pauses, intelligibility, artifacts and sync; audio track presence alone is not a listening review.
+2. Hooks and pacing: watch first seconds, check single takeaway, re-hook/payoff, actual timing and conversational clarity; no misleading clickbait.
+3. B-roll and transitions: inspect actual scenes for relevance, medical accuracy, pacing, license provenance and clean cuts; do not equate planned visuals with rendered evidence.
+4. Captions and readability: check transcription, numbers/units, plain-language explanation, contrast, mobile safe areas and end-card dwell time at actual viewing size.
+5. MHA branding: compare exact asset reference/digest, face, wardrobe, studio, full logo, palette, motto, CTA and disclosure; no implied physician status.
+6. Medical accuracy: verify claims, study limitations/sources, uncertainty and safety/disclosures across voice, visuals, captions and metadata; clinical error or missing required evidence blocks release.
+7. Retention opportunities: review exact scene timing for avoidable dead space, text-only stretches and payoff clarity; record hypotheses separately from measured platform analytics. Use the existing post-release closed loop for comparable observations; no invented retention scores or guarantees.
+
+A reviewer may suggest qualitative editorial scores for prioritization only; never use scores to replace medical approval or actual watch/analytics data. Missing playback access, asset rights, evidence or listening review stays pending. Route issues to the existing responsible stage, preserve prior revisions, record changes, re-review and obtain the owner's exact-revision approval before any publication. Keep R01 video-only; no new ruleset or provider activation here.
+
 ## Long-video scriptwriting: 90-second re-hooks
 Owner-confirmed editorial direction (2026-12-25); apply in the existing Content Strategy/Script and Safety/Quality Review handoffs. This is a manual editorial instruction, not an automated safety rule or release authorization.
 
@@ -106,7 +140,7 @@ Use the existing Content OS workflow, approval center and growth intelligence ha
 
 ### A. Pre-release quality loop (every derivative)
 1. Reuse one reviewed evidence pack for the long video, shorts, Instagram/Facebook/TikTok Reels or video adaptations, X/Threads posts, Pinterest infographics, website resource and newsletter. Assign each derivative a revision, destination, source claim IDs and actual media digest. Do not assume master approval transfers to a new edit.
-2. Review the exact script, actual audio and video frames, platform crop and captions; verify medical claims and context, evidence links/dates, source/disclaimer changes, readability, presenter/voice identity, visual accuracy and rights, title/thumbnail alignment, audio clarity, links and accessibility. Check the final end card and required disclosures. For long YouTube videos, also review the re-hook map, actual narration intervals and immediate evidence-safe payoffs against the long-video standard. If a capability is unavailable, mark the check pending, not passed.
+2. Review the exact script, actual audio and video frames, platform crop and captions; verify medical claims and context, evidence links/dates, source/disclaimer changes, readability, presenter/voice identity, visual accuracy and rights, title/thumbnail alignment, audio clarity, links and accessibility. Check the final end card and required disclosures. Apply the seven-point review above to the rendered video. For long YouTube videos, also review the re-hook map, actual narration intervals and immediate evidence-safe payoffs against the long-video standard. If a capability is unavailable, mark the check pending, not passed.
 3. A defect becomes a correction record. Route to the existing responsible research, content or production stage. Create a new revision, preserve the prior draft, regenerate only affected assets when safe, and repeat relevant checks. Use R01 for video only. Stop after two unsuccessful automated draft correction attempts and escalate to human review; never auto-approve. Medical/evidence/disclaimer changes require re-review. Human approves exact output and separately authorizes exact public release.
 
 ### B. Post-release observation and correction loop
